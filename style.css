@@ -659,11 +659,36 @@ button {
 
 .notify-settings-panel {
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-medium);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
+  padding: 0 20px;
+  margin-bottom: 0;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-6px);
+  box-shadow: var(--shadow-sm);
+  transition:
+    max-height 0.3s ease,
+    opacity 0.25s ease,
+    transform 0.25s ease,
+    padding 0.25s ease,
+    margin-bottom 0.25s ease,
+    border-color 0.25s ease,
+    visibility 0.25s ease;
+}
+
+.notify-settings-panel.is-open {
+  border-color: var(--border-medium);
   padding: 18px 20px;
   margin-bottom: 20px;
-  box-shadow: var(--shadow-sm);
+  max-height: 1200px;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
 }
 
 .notify-settings-grid {

@@ -247,7 +247,9 @@ async function refreshNotificationStateFromSDK() {
 /**
  * Requests notification permission ONLY when the user explicitly clicks the button.
  */
-async function handleEnableNotificationsClick() {
+async function handleEnableNotificationsClick(e) {
+  if (e) e.preventDefault();
+
   const envCheck = isWebPushEnvironmentSupported();
   if (!envCheck.ok) {
     showToast(envCheck.reason, "error");
@@ -279,9 +281,15 @@ async function handleEnableNotificationsClick() {
   const OneSignal = NotificationState.oneSignalInstance;
 
   try {
-    // Already subscribed -> open settings panel so visitor can adjust category preferences or pause
+    // Already subscribed -> toggle settings panel so visitor can manage preferences or pause
     if (NotificationState.status === "enabled") {
-      openNotificationSettingsPanel();
+      if (e && e.currentTarget && e.currentTarget.id === "nav-notify-btn") {
+        openNotificationSettingsPanel();
+        const bar = document.getElementById("push-notify-bar");
+        if (bar) bar.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else {
+        toggleNotificationSettingsPanel();
+      }
       return;
     }
 
@@ -319,6 +327,7 @@ async function handleEnableNotificationsClick() {
     }
 
     await syncUserTagsToOneSignal();
+    closeNotificationSettingsPanel();
     showToast("Disaster push notifications enabled!", "info");
   } catch (err) {
     console.warn("Push subscription error:", err);
@@ -330,9 +339,14 @@ async function handleEnableNotificationsClick() {
 /**
  * Pauses or resumes push delivery via OneSignal PushSubscription.optOut() / optIn().
  */
-async function togglePushSubscriptionPause() {
+async function togglePushSubscriptionPause(e) {
+  if (e) e.preventDefault();
+
   const OneSignal = NotificationState.oneSignalInstance;
-  if (!OneSignal) return;
+  if (!OneSignal) {
+    showToast("Notification service is not ready yet.", "error");
+    return;
+  }
 
   try {
     const isOptedIn = Boolean(OneSignal.User.PushSubscription.optedIn);
@@ -345,6 +359,7 @@ async function togglePushSubscriptionPause() {
       showToast("Disaster push notifications resumed.", "info");
     }
     await refreshNotificationStateFromSDK();
+    closeNotificationSettingsPanel();
   } catch (err) {
     console.warn("Unable to toggle subscription pause:", err);
     showToast(`Failed to update subscription: ${err.message || "error"}`, "error");
@@ -354,11 +369,12 @@ async function togglePushSubscriptionPause() {
 /**
  * Tags subscriber in OneSignal with monitored location and disaster category preferences
  * so OneSignal Segments & Dashboard pushes target only selected hazard categories.
+ * Returns { ok, skipped, error }.
  */
 async function syncUserTagsToOneSignal() {
   const OneSignal = NotificationState.oneSignalInstance;
   if (!OneSignal || !OneSignal.User || !OneSignal.User.PushSubscription || !OneSignal.User.PushSubscription.optedIn) {
-    return false;
+    return { ok: false, skipped: true, error: "" };
   }
 
   const prefs = getSavedNotifyPreferences();
@@ -375,10 +391,11 @@ async function syncUserTagsToOneSignal() {
 
   try {
     await OneSignal.User.addTags(tags);
-    return true;
+    return { ok: true, skipped: false, error: "" };
   } catch (err) {
-    console.warn("OneSignal tag sync notice:", err.message || err);
-    return false;
+    const msg = err && err.message ? err.message : "Failed to sync preferences with OneSignal";
+    console.warn("OneSignal tag sync notice:", msg);
+    return { ok: false, skipped: false, error: msg };
   }
 }
 
@@ -386,11 +403,37 @@ async function syncUserTagsToOneSignal() {
 // 4. UI RENDERING & CONTROLS
 // ==========================================
 
+function isNotificationSettingsOpen() {
+  const panel = document.getElementById("notify-settings-panel");
+  return Boolean(panel && panel.classList.contains("is-open"));
+}
+
 function openNotificationSettingsPanel() {
   const panel = document.getElementById("notify-settings-panel");
   const toggleBtn = document.getElementById("notify-settings-toggle-btn");
-  if (panel) panel.hidden = false;
+  if (panel) {
+    panel.classList.add("is-open");
+    panel.setAttribute("aria-hidden", "false");
+  }
   if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "true");
+}
+
+function closeNotificationSettingsPanel() {
+  const panel = document.getElementById("notify-settings-panel");
+  const toggleBtn = document.getElementById("notify-settings-toggle-btn");
+  if (panel) {
+    panel.classList.remove("is-open");
+    panel.setAttribute("aria-hidden", "true");
+  }
+  if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+}
+
+function toggleNotificationSettingsPanel() {
+  if (isNotificationSettingsOpen()) {
+    closeNotificationSettingsPanel();
+  } else {
+    openNotificationSettingsPanel();
+  }
 }
 
 function updateNotificationStatusUI(customMessage = "") {
@@ -538,6 +581,7 @@ function initNotificationUI() {
   const enableBtn = document.getElementById("enable-notifications-btn");
   const settingsToggle = document.getElementById("notify-settings-toggle-btn");
   const settingsPanel = document.getElementById("notify-settings-panel");
+  const pushBar = document.getElementById("push-notify-bar");
   const savePrefsBtn = document.getElementById("save-notify-prefs-btn");
   const pauseBtn = document.getElementById("toggle-push-pause-btn");
 
@@ -552,29 +596,50 @@ function initNotificationUI() {
   }
 
   if (settingsToggle && settingsPanel) {
-    settingsToggle.addEventListener("click", () => {
-      const willOpen = settingsPanel.hidden;
-      settingsPanel.hidden = !willOpen;
-      settingsToggle.setAttribute("aria-expanded", String(willOpen));
+    settingsToggle.addEventListener("click", (e) => {
+      e.preventDefault();
+      toggleNotificationSettingsPanel();
     });
   }
 
   if (savePrefsBtn) {
-    savePrefsBtn.addEventListener("click", async () => {
-      const prefs = {};
-      document.querySelectorAll("[data-notify-pref]").forEach((cb) => {
-        prefs[cb.getAttribute("data-notify-pref")] = cb.checked;
-      });
-      try {
-        localStorage.setItem(NOTIFY_STORAGE.prefs, JSON.stringify(prefs));
-      } catch (e) {}
+    savePrefsBtn.addEventListener("click", async (e) => {
+      e.preventDefault();
+      savePrefsBtn.disabled = true;
+      const originalText = savePrefsBtn.textContent;
+      savePrefsBtn.textContent = "Saving...";
 
-      const synced = await syncUserTagsToOneSignal();
-      updateNotificationStatusUI();
-      if (synced) {
-        showToast("Category preferences saved and synced to OneSignal.", "info");
-      } else {
-        showToast("Preferences saved. Enable Notifications to sync them with your device.", "info");
+      try {
+        const prefs = {};
+        document.querySelectorAll("[data-notify-pref]").forEach((cb) => {
+          prefs[cb.getAttribute("data-notify-pref")] = cb.checked;
+        });
+
+        try {
+          localStorage.setItem(NOTIFY_STORAGE.prefs, JSON.stringify(prefs));
+        } catch (storageErr) {
+          showToast("Could not save preferences to browser storage.", "error");
+          return; // Keep settings panel open on error
+        }
+
+        const syncResult = await syncUserTagsToOneSignal();
+        if (!syncResult.skipped && !syncResult.ok) {
+          updateNotificationStatusUI(`Failed to sync preferences: ${syncResult.error}`);
+          showToast(`Error saving preferences to OneSignal: ${syncResult.error}`, "error");
+          return; // Keep settings panel open on sync failure
+        }
+
+        updateNotificationStatusUI();
+        closeNotificationSettingsPanel();
+
+        if (syncResult.ok) {
+          showToast("Category preferences saved and synced to OneSignal.", "info");
+        } else {
+          showToast("Preferences saved. Click Enable Notifications to sync them with your device.", "info");
+        }
+      } finally {
+        savePrefsBtn.disabled = false;
+        savePrefsBtn.textContent = originalText;
       }
     });
   }
@@ -582,6 +647,25 @@ function initNotificationUI() {
   if (pauseBtn) {
     pauseBtn.addEventListener("click", togglePushSubscriptionPause);
   }
+
+  // Close settings panel when clicking outside the panel and notification controls
+  document.addEventListener("click", (e) => {
+    if (!isNotificationSettingsOpen()) return;
+    const clickedInsidePanel = settingsPanel && settingsPanel.contains(e.target);
+    const clickedInsideBar = pushBar && pushBar.contains(e.target);
+    const clickedNavBtn = navBtn && navBtn.contains(e.target);
+    if (!clickedInsidePanel && !clickedInsideBar && !clickedNavBtn) {
+      closeNotificationSettingsPanel();
+    }
+  });
+
+  // Close settings panel on Escape key
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isNotificationSettingsOpen()) {
+      closeNotificationSettingsPanel();
+      if (settingsToggle) settingsToggle.focus();
+    }
+  });
 
   initOneSignalSDK();
 }

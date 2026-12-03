@@ -39,7 +39,7 @@
 
       <!-- Action Buttons (Notifications, Theme Toggle & Mobile Menu) -->
       <div class="nav-actions">
-        <button id="nav-notify-btn" class="nav-notify-btn" aria-label="Enable Disaster Push Notifications" title="Enable Disaster Push Notifications">
+        <button type="button" id="nav-notify-btn" class="nav-notify-btn" aria-label="Enable Disaster Push Notifications" title="Enable Disaster Push Notifications">
           <span class="notify-bell-icon" aria-hidden="true">🔔</span>
           <span class="nav-notify-label" id="nav-notify-label">Enable Alerts</span>
         </button>
@@ -155,17 +155,17 @@
           </div>
 
           <div class="push-notify-actions">
-            <button id="enable-notifications-btn" class="btn btn-primary btn-sm">
+            <button type="button" id="enable-notifications-btn" class="btn btn-primary btn-sm">
               <span aria-hidden="true">🔔</span> <span id="enable-notify-btn-text">Enable Notifications</span>
             </button>
-            <button id="notify-settings-toggle-btn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="notify-settings-panel">
+            <button type="button" id="notify-settings-toggle-btn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="notify-settings-panel">
               ⚙️ Settings
             </button>
           </div>
         </div>
 
         <!-- Collapsible Notification Settings & Preferences Panel -->
-        <div class="notify-settings-panel" id="notify-settings-panel" hidden>
+        <div class="notify-settings-panel" id="notify-settings-panel" aria-hidden="true">
           <div class="notify-settings-grid">
             <div>
               <h4>Alert Categories (Synced to OneSignal Tags)</h4>
@@ -174,8 +174,8 @@
                 <!-- Populated dynamically from DISASTER_NOTIFICATION_TEMPLATES -->
               </div>
               <div class="notify-settings-actions">
-                <button id="save-notify-prefs-btn" class="btn btn-primary btn-sm">Save Preferences</button>
-                <button id="toggle-push-pause-btn" class="btn btn-outline btn-sm" hidden>Pause Notifications</button>
+                <button type="button" id="save-notify-prefs-btn" class="btn btn-primary btn-sm">Save Preferences</button>
+                <button type="button" id="toggle-push-pause-btn" class="btn btn-outline btn-sm" hidden>Pause Notifications</button>
               </div>
             </div>
 

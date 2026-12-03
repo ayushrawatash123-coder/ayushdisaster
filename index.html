@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="DisasterWatch - Disaster Alert & Safety Portal. Real-time multi-source disaster alerts, 7-day severe weather forecasting, district-level risk assessment, emergency guidance, first aid procedures, and emergency helplines.">
+  <title>DisasterWatch – Disaster Alert & Safety Portal</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Official OneSignal Web Push SDK v16 -->
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+</head>
+<body>
+
+  <!-- ==========================================
+       1. STICKY TOP NAVIGATION BAR
+       ========================================== -->
+  <header class="site-navbar" id="site-header">
+    <div class="container navbar-inner">
+      <a href="#hero" class="brand-logo" aria-label="DisasterWatch Home">
+        <span class="brand-icon" aria-hidden="true">🚨</span>
+        <div class="brand-text">
+          <h1>DisasterWatch</h1>
+          <span>Alert & Safety Portal</span>
+        </div>
+      </a>
+
+      <!-- Desktop & Mobile Navigation Links -->
+      <nav aria-label="Main Navigation">
+        <ul class="nav-links" id="nav-links">
+          <li><a href="#alerts" class="nav-link">Live Alerts</a></li>
+          <li><a href="#weather" class="nav-link">7-Day Weather</a></li>
+          <li><a href="#aqi" class="nav-link">Air Quality</a></li>
+          <li><a href="#district" class="nav-link">District Search</a></li>
+          <li><a href="#guidance" class="nav-link">Disaster Guidance</a></li>
+          <li><a href="#firstaid" class="nav-link">First Aid</a></li>
+          <li><a href="#helplines" class="nav-link">Helplines</a></li>
+        </ul>
+      </nav>
+
+      <!-- Action Buttons (Notifications, Theme Toggle & Mobile Menu) -->
+      <div class="nav-actions">
+        <button id="nav-notify-btn" class="nav-notify-btn" aria-label="Enable Disaster Push Notifications" title="Enable Disaster Push Notifications">
+          <span class="notify-bell-icon" aria-hidden="true">🔔</span>
+          <span class="nav-notify-label" id="nav-notify-label">Enable Alerts</span>
+        </button>
+        <button id="theme-toggle-btn" class="theme-toggle-btn" aria-label="Toggle Dark or Light Mode" title="Toggle Dark/Light Mode">
+          <span id="theme-icon">🌙</span>
+        </button>
+        <button id="mobile-menu-toggle" class="mobile-menu-toggle" aria-label="Toggle Navigation Menu" aria-expanded="false" aria-controls="nav-links">
+          ☰
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==========================================
+       2. HERO SECTION
+       ========================================== -->
+  <section class="hero-section" id="hero">
+    <div class="container hero-content">
+      <div class="emergency-pill">
+        <span class="pulse-dot"></span>
+        Multi-Agency Disaster Intelligence
+      </div>
+      <h2 class="hero-title">
+        Real-Time Disaster Early Warning & <span>Community Safety</span> Portal
+      </h2>
+      <p class="hero-tagline">
+        Aggregating live seismic feeds from USGS, satellite events from NASA EONET, GDACS alerts, and severe meteorological forecasts to protect lives before, during, and after disasters.
+      </p>
+
+      <div class="hero-actions">
+        <button id="hero-locate-btn" class="btn btn-primary">
+          <span aria-hidden="true">📍</span> Use My Current Location
+        </button>
+        <a href="#district" class="btn btn-secondary">
+          <span aria-hidden="true">🔍</span> Search Any District
+        </a>
+        <a href="#helplines" class="btn btn-secondary">
+          <span aria-hidden="true">📞</span> Emergency Helplines
+        </a>
+      </div>
+
+      <!-- Current Location Display & Note -->
+      <div class="hero-location-bar" id="hero-location-bar">
+        <span aria-hidden="true">🌐</span>
+        <span>Monitoring Location: <strong id="hero-location-name">Detecting location...</strong></span>
+      </div>
+      <p class="hero-location-note" id="hero-location-note">
+        Note: When running locally (file://), browser security may ask for manual district search if Geolocation is restricted.
+      </p>
+    </div>
+  </section>
+
+  <!-- MAIN CONTENT SECTIONS -->
+  <main>
+
+    <!-- ==========================================
+         FEATURE 1: LIVE DISASTER ALERTS
+         ========================================== -->
+    <section class="section" id="alerts">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header-row">
+            <div>
+              <span class="section-pretitle"><span>⚠️</span> Live Early Warnings</span>
+              <h2 class="section-title">Live Disaster Alerts Near You</h2>
+              <p class="section-subtitle">
+                Synthesized from USGS Earthquake Feeds, NASA EONET v3 Satellites, GDACS Global Warnings, and Local Meteorological Risk Models.
+              </p>
+            </div>
+            <div>
+              <button id="refresh-alerts-btn" class="btn btn-outline btn-sm" title="Refresh Live Feeds">
+                <span id="refresh-spinner" class="spinner" style="display: none;"></span>
+                <span id="refresh-btn-text">🔄 Refresh Feeds</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sources Status Row -->
+        <div class="sources-status-bar" id="sources-status-bar">
+          <span class="status-label">API Feed Status:</span>
+          <div class="status-pill" id="status-usgs">
+            <span class="dot dot-pending" id="dot-usgs"></span>
+            <span>USGS Earthquakes</span>
+          </div>
+          <div class="status-pill" id="status-nasa">
+            <span class="dot dot-pending" id="dot-nasa"></span>
+            <span>NASA EONET v3</span>
+          </div>
+          <div class="status-pill" id="status-gdacs">
+            <span class="dot dot-pending" id="dot-gdacs"></span>
+            <span>GDACS Global</span>
+          </div>
+          <div class="status-pill" id="status-weather">
+            <span class="dot dot-pending" id="dot-weather"></span>
+            <span>Weather Risk Warnings</span>
+          </div>
+        </div>
+
+        <!-- Web Push Notification Subscription Bar -->
+        <div class="push-notify-bar" id="push-notify-bar">
+          <div class="push-notify-info">
+            <span class="push-bell-badge" aria-hidden="true">🔔</span>
+            <div>
+              <div class="push-notify-title-row">
+                <strong>Instant Disaster Push Notifications</strong>
+                <span class="alert-badge badge-yellow" id="push-status-badge">Notifications not enabled</span>
+              </div>
+              <p class="push-notify-subtitle" id="push-status-message">
+                Receive real-time browser alerts for earthquakes, floods, cyclones, forest fires, and severe weather near your location.
+              </p>
+            </div>
+          </div>
+
+          <div class="push-notify-actions">
+            <button id="enable-notifications-btn" class="btn btn-primary btn-sm">
+              <span aria-hidden="true">🔔</span> <span id="enable-notify-btn-text">Enable Notifications</span>
+            </button>
+            <button id="notify-settings-toggle-btn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="notify-settings-panel">
+              ⚙️ Settings
+            </button>
+          </div>
+        </div>
+
+        <!-- Collapsible Notification Settings & Preferences Panel -->
+        <div class="notify-settings-panel" id="notify-settings-panel" hidden>
+          <div class="notify-settings-grid">
+            <div>
+              <h4>Alert Categories (Synced to OneSignal Tags)</h4>
+              <p class="notify-settings-desc">Choose which disaster alerts you want to receive for your monitored region (<strong id="notify-region-label">New Delhi</strong>).</p>
+              <div class="notify-prefs-grid" id="notify-prefs-grid">
+                <!-- Populated dynamically from DISASTER_NOTIFICATION_TEMPLATES -->
+              </div>
+              <div class="notify-settings-actions">
+                <button id="save-notify-prefs-btn" class="btn btn-primary btn-sm">Save Preferences</button>
+                <button id="toggle-push-pause-btn" class="btn btn-outline btn-sm" hidden>Pause Notifications</button>
+              </div>
+            </div>
+
+            <div class="notify-setup-box">
+              <h4>OneSignal Connection</h4>
+              <p class="notify-settings-desc">
+                Public OneSignal <strong>App ID</strong> (never enter a REST API Key in frontend code). You can also set this in <code>data.js</code>.
+              </p>
+              <label for="input-onesignal-appid" class="notify-appid-label">OneSignal App ID</label>
+              <div class="notify-appid-row">
+                <input type="text" id="input-onesignal-appid" class="aqi-key-input" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off">
+                <button id="save-onesignal-appid-btn" class="btn btn-outline btn-sm">Save App ID</button>
+              </div>
+              <p class="notify-help-note" id="notify-browser-help"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Controls: Filter Pills & Auto-Refresh Timer -->
+        <div class="alerts-controls-row">
+          <div class="filter-pills" id="alerts-filter-pills">
+            <button class="filter-btn active" data-filter="all">All Disasters</button>
+            <button class="filter-btn" data-filter="earthquake">🌋 Earthquakes</button>
+            <button class="filter-btn" data-filter="flood">🌊 Floods</button>
+            <button class="filter-btn" data-filter="storm">🌀 Storms & Cyclones</button>
+            <button class="filter-btn" data-filter="fire">🔥 Wildfires</button>
+            <button class="filter-btn" data-filter="drought">🌾 Drought</button>
+            <button class="filter-btn" data-filter="other">⚠️ Other Hazards</button>
+          </div>
+          <div class="alerts-actions">
+            <span id="auto-refresh-counter">Auto-refreshes in 5m</span>
+            <span>•</span>
+            <span id="last-updated-text">Updated: Just now</span>
+          </div>
+        </div>
+
+        <!-- Alerts Cards Grid -->
+        <div class="alerts-grid" id="alerts-grid">
+          <!-- Dynamic cards or loading skeletons inserted by script.js -->
+        </div>
+
+        <!-- Official Portals Quick Links -->
+        <div class="official-portals-bar" id="official-portals-bar">
+          <strong>Official Government & Global Alert Portals: </strong>
+          <a href="https://sachet.ndma.gov.in/" target="_blank" rel="noopener noreferrer">NDMA SACHET ↗</a> &nbsp;|&nbsp;
+          <a href="https://mausam.imd.gov.in/" target="_blank" rel="noopener noreferrer">IMD Mausam ↗</a> &nbsp;|&nbsp;
+          <a href="https://earthquake.usgs.gov/" target="_blank" rel="noopener noreferrer">USGS Earthquakes ↗</a> &nbsp;|&nbsp;
+          <a href="https://www.gdacs.org/" target="_blank" rel="noopener noreferrer">GDACS Disaster System ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         FEATURE 2: 7-DAY WEATHER FORECAST & CHART
+         ========================================== -->
+    <section class="section" id="weather">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header-row">
+            <div>
+              <span class="section-pretitle"><span>🌦️</span> Meteorological Intelligence</span>
+              <h2 class="section-title">7-Day Severe Weather Forecast</h2>
+              <p class="section-subtitle">
+                High-resolution atmospheric telemetry powered by Open-Meteo with automated extreme weather risk flagging.
+              </p>
+            </div>
+            <div class="unit-toggle-group" id="temp-unit-toggle">
+              <button class="unit-btn active" id="unit-c-btn">°C Celsius</button>
+              <button class="unit-btn" id="unit-f-btn">°F Fahrenheit</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="weather-container">
+          <!-- Left: Current Conditions Card -->
+          <div class="current-weather-card" id="current-weather-card">
+            <div class="current-weather-header">
+              <div>
+                <h3 class="weather-city" id="weather-location-name">New Delhi</h3>
+                <p class="weather-coords" id="weather-coords">28.61° N, 77.21° E</p>
+                <p class="weather-status-note" id="weather-data-status" hidden></p>
+              </div>
+              <span id="weather-risk-indicator" class="alert-badge badge-green">Normal Weather</span>
+            </div>
+
+            <div class="weather-main-row">
+              <div class="weather-big-icon" id="weather-current-icon">⛅</div>
+              <div class="weather-temp-group">
+                <span class="weather-big-temp" id="weather-current-temp">29°C</span>
+                <span class="weather-condition-desc" id="weather-condition-desc">Partly Cloudy</span>
+              </div>
+            </div>
+
+            <div class="weather-metrics-grid">
+              <div class="metric-item">
+                <span class="metric-label">Feels Like</span>
+                <span class="metric-value" id="metric-feels-like">31°C</span>
+              </div>
+              <div class="metric-item">
+                <span class="metric-label">Humidity</span>
+                <span class="metric-value" id="metric-humidity">56%</span>
+              </div>
+              <div class="metric-item">
+                <span class="metric-label">Wind Speed</span>
+                <span class="metric-value" id="metric-wind">14 km/h</span>
+              </div>
+              <div class="metric-item">
+                <span class="metric-label">Precipitation</span>
+                <span class="metric-value" id="metric-rain">0.0 mm</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: 7-Day Forecast Cards & Rainfall Bar Chart -->
+          <div class="forecast-side">
+            <div>
+              <h4 style="font-size: 1rem; font-weight: 700; margin-bottom: 12px; color: var(--text-main);">
+                7-Day Daily Forecast Outlook
+              </h4>
+              <div class="forecast-scroll-container" id="forecast-cards-container">
+                <!-- Forecast cards inserted dynamically by script.js -->
+              </div>
+            </div>
+
+            <!-- Rainfall Pure SVG/CSS Bar Chart -->
+            <div class="rainfall-chart-card">
+              <div class="chart-header">
+                <h4 class="chart-title">7-Day Rainfall Forecast (mm)</h4>
+                <span style="font-size: 0.8rem; color: var(--text-muted);">Red bars highlight precipitation > 25 mm</span>
+              </div>
+              <div class="svg-chart-container" id="svg-chart-container">
+                <!-- SVG Bar Chart inserted by script.js -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         FEATURE 2B: MULTI-SOURCE AIR QUALITY (AQI) METER
+         ========================================== -->
+    <section class="section" id="aqi">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-header-row">
+            <div>
+              <span class="section-pretitle"><span>💨</span> Atmospheric &amp; Respiratory Safety</span>
+              <h2 class="section-title">Live Multi-Source AQI Meter</h2>
+              <p class="section-subtitle">
+                Consensus US EPA Air Quality Index aggregated across Copernicus/Open-Meteo, WAQI ground monitoring stations, and OpenWeatherMap Air Pollution APIs.
+              </p>
+            </div>
+            <div>
+              <button id="toggle-aqi-keys-btn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="aqi-keys-panel">
+                🔑 Configure API Keys
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible API Key Configuration Drawer -->
+        <div class="aqi-keys-panel" id="aqi-keys-panel" hidden>
+          <div class="aqi-keys-header">
+            <div>
+              <h4>Trusted AQI Provider API Keys</h4>
+              <p>
+                Open-Meteo CAMS works automatically without a key. Add your free API keys below (stored locally in your browser) to enable multi-API cross-verification.
+              </p>
+            </div>
+          </div>
+          <div class="aqi-keys-grid">
+            <div class="aqi-key-field">
+              <label for="input-waqi-key">
+                WAQI / AQICN API Token
+                <a href="https://aqicn.org/data-platform/token/" target="_blank" rel="noopener noreferrer">Get free token ↗</a>
+              </label>
+              <input type="password" id="input-waqi-key" class="aqi-key-input" placeholder="Paste WAQI token (or type 'demo' to test)" autocomplete="off">
+            </div>
+            <div class="aqi-key-field">
+              <label for="input-owm-key">
+                OpenWeatherMap API Key
+                <a href="https://openweathermap.org/api" target="_blank" rel="noopener noreferrer">Get free key ↗</a>
+              </label>
+              <input type="password" id="input-owm-key" class="aqi-key-input" placeholder="Paste OpenWeatherMap AppID key" autocomplete="off">
+            </div>
+          </div>
+          <div class="aqi-keys-actions">
+            <button id="save-aqi-keys-btn" class="btn btn-primary btn-sm">💾 Save Keys &amp; Refresh AQI</button>
+            <button id="clear-aqi-keys-btn" class="btn btn-outline btn-sm">Clear Saved Keys</button>
+          </div>
+        </div>
+
+        <!-- AQI API Sources Status Bar -->
+        <div class="sources-status-bar" id="aqi-sources-bar">
+          <span class="status-label">AQI API Sources:</span>
+          <div class="status-pill">
+            <span class="dot dot-pending" id="dot-aqi-openmeteo"></span>
+            <span>Open-Meteo CAMS</span>
+          </div>
+          <div class="status-pill">
+            <span class="dot dot-pending" id="dot-aqi-waqi"></span>
+            <span id="label-aqi-waqi">WAQI Ground Stations</span>
+          </div>
+          <div class="status-pill">
+            <span class="dot dot-pending" id="dot-aqi-owm"></span>
+            <span id="label-aqi-owm">OpenWeatherMap Pollution</span>
+          </div>
+        </div>
+
+        <div class="aqi-container">
+          <!-- Left: SVG AQI Gauge & Health Advisory -->
+          <div class="aqi-meter-card">
+            <div class="current-weather-header">
+              <div>
+                <h3 class="weather-city" id="aqi-location-name">New Delhi</h3>
+                <p class="weather-coords" id="aqi-agreement-text">Evaluating multi-source agreement...</p>
+                <p class="weather-status-note" id="aqi-data-status" hidden></p>
+              </div>
+              <span id="aqi-category-badge" class="alert-badge badge-green">Good</span>
+            </div>
+
+            <div class="aqi-gauge-wrap" id="aqi-gauge-wrap">
+              <!-- Semicircular SVG Gauge rendered by script.js -->
+            </div>
+
+            <div class="aqi-meta-summary">
+              <div>
+                <span class="metric-label">Primary Pollutant</span>
+                <span class="metric-value" id="aqi-dominant-pol">PM2.5</span>
+              </div>
+              <div>
+                <span class="metric-label">Active Sources</span>
+                <span class="metric-value" id="aqi-source-count">1 / 3</span>
+              </div>
+            </div>
+
+            <div class="aqi-health-box" id="aqi-health-advice">
+              Air quality is satisfactory, and air pollution poses little or no risk.
+            </div>
+          </div>
+
+          <!-- Right: Pollutants Grid & Provider Comparison -->
+          <div class="aqi-details-side">
+            <div class="card">
+              <div class="chart-header">
+                <h4 class="chart-title">Averaged Pollutant Concentrations</h4>
+                <span style="font-size: 0.8rem; color: var(--text-muted);">Values in µg/m³ (EPA / WHO telemetry)</span>
+              </div>
+              <div class="aqi-pollutants-grid" id="aqi-pollutants-grid">
+                <!-- Populated dynamically by script.js -->
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="chart-header">
+                <h4 class="chart-title">Multi-API Consistency Breakdown</h4>
+                <span style="font-size: 0.8rem; color: var(--text-muted);">Side-by-side provider readings</span>
+              </div>
+              <div class="aqi-sources-list" id="aqi-sources-comparison">
+                <!-- Populated dynamically by script.js -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         FEATURE 3: DISTRICT-LEVEL DISASTER SEARCH
+         ========================================== -->
+    <section class="section" id="district">
+      <div class="container">
+        <div class="section-header" style="text-align: center;">
+          <span class="section-pretitle"><span>📍</span> Localized Hazard Intelligence</span>
+          <h2 class="section-title">District Disaster Status & Search</h2>
+          <p class="section-subtitle" style="margin-left: auto; margin-right: auto;">
+            Search any Indian district or global city to evaluate localized vulnerability, active disaster events within ~100 km, and 30-day historical incidents.
+          </p>
+        </div>
+
+        <!-- Search Bar with Debounced Dropdown -->
+        <div class="district-search-bar-wrap">
+          <div class="district-input-group">
+            <span class="district-search-icon" aria-hidden="true">🔍</span>
+            <input
+              type="text"
+              id="district-search-input"
+              class="district-search-input"
+              placeholder="Search district or city (e.g. Uttarkashi, Shimla, Puri, Mumbai)..."
+              autocomplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="district-search-dropdown"
+            >
+            <button id="district-use-my-loc-btn" class="btn btn-primary btn-sm" style="margin-left: 8px;">
+              📍 My Location
+            </button>
+          </div>
+          <!-- Auto-complete Dropdown -->
+          <div class="search-dropdown" id="district-search-dropdown" role="listbox"></div>
+        </div>
+
+        <!-- District Report Panel -->
+        <div class="district-report-card" id="district-report-card">
+          <div class="district-header-row">
+            <div class="district-name-wrap">
+              <h3 id="report-district-title">New Delhi District</h3>
+              <p id="report-state-subtitle">State: National Capital Territory of Delhi, India | Lat: 28.61° N, Lon: 77.21° E</p>
+            </div>
+            <div id="report-risk-badge" class="district-risk-badge badge-green">
+              <span>🛡️</span> Low Active Threat
+            </div>
+          </div>
+
+          <div class="district-details-grid">
+            <!-- Left: Active Alerts in District (< 100km) -->
+            <div>
+              <h4 class="report-subhead"><span>⚡</span> Active Threats within 100 km</h4>
+              <div id="district-active-alerts-list">
+                <!-- Dynamically populated or empty state -->
+              </div>
+            </div>
+
+            <!-- Right: Recent 30-Day Historical Disasters Nearby -->
+            <div>
+              <h4 class="report-subhead"><span>🕒</span> Recent Incidents in Surrounding Region (30 Days)</h4>
+              <ul class="recent-events-list" id="district-recent-events-list">
+                <!-- Dynamically populated by script.js -->
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         FEATURE 4: PRE- & POST-DISASTER GUIDANCE
+         ========================================== -->
+    <section class="section" id="guidance">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-pretitle"><span>📖</span> Preparedness Protocols</span>
+          <h2 class="section-title">Pre- & Post-Disaster Action Guidance</h2>
+          <p class="section-subtitle">
+            Comprehensive standard operating procedures (SOPs) for 9 critical natural and anthropogenic hazards, detailing actions Before, During, and After.
+          </p>
+        </div>
+
+        <!-- Disaster Selector Horizontal Tabs -->
+        <div class="disaster-tabs-wrapper" id="disaster-tabs-wrapper" role="tablist">
+          <!-- Populated from DISASTER_GUIDES in data.js -->
+        </div>
+
+        <!-- Guidance Accordion Card -->
+        <div class="guidance-display-card" id="guidance-display-card">
+          <div class="guidance-header">
+            <h3 class="guidance-disaster-title" id="guidance-title">
+              <span id="guidance-icon">🌋</span> <span id="guidance-name">Earthquake Preparedness</span>
+            </h3>
+            <p class="guidance-summary-text" id="guidance-summary">
+              Sudden shaking of the Earth's surface caused by seismic waves. Earthquakes strike without warning.
+            </p>
+          </div>
+
+          <!-- 3 Accordion Phases -->
+          <div class="accordion-group">
+            <!-- Phase 1: Before -->
+            <div class="accordion-item open" id="accordion-before">
+              <button class="accordion-header" aria-expanded="true">
+                <span><span class="accordion-phase-pill pill-before">Phase 1</span> Before Disaster (Preparedness & Mitigation)</span>
+                <span class="accordion-chevron">▼</span>
+              </button>
+              <div class="accordion-body">
+                <ul class="guidance-list" id="guidance-before-list"></ul>
+              </div>
+            </div>
+
+            <!-- Phase 2: During -->
+            <div class="accordion-item" id="accordion-during">
+              <button class="accordion-header" aria-expanded="false">
+                <span><span class="accordion-phase-pill pill-during">Phase 2</span> During Disaster (Survival & Safety Response)</span>
+                <span class="accordion-chevron">▼</span>
+              </button>
+              <div class="accordion-body">
+                <ul class="guidance-list" id="guidance-during-list"></ul>
+              </div>
+            </div>
+
+            <!-- Phase 3: After -->
+            <div class="accordion-item" id="accordion-after">
+              <button class="accordion-header" aria-expanded="false">
+                <span><span class="accordion-phase-pill pill-after">Phase 3</span> After Disaster (Recovery & Hazard Mitigation)</span>
+                <span class="accordion-chevron">▼</span>
+              </button>
+              <div class="accordion-body">
+                <ul class="guidance-list" id="guidance-after-list"></ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Video Block -->
+          <div class="guidance-video-block" id="guidance-video-block">
+            <!-- Rendered by script.js (iframe or search link button) -->
+          </div>
+        </div>
+
+        <!-- Emergency Grab-and-Go Kit Interactive Checklist -->
+        <div class="emergency-kit-card" id="emergency-kit">
+          <div class="kit-header-row">
+            <div class="kit-title-wrap">
+              <h3>🎒 Emergency 72-Hour Survival Kit Checklist</h3>
+              <p>Tick off items packed in your grab-and-go bag. Progress is saved automatically in your browser.</p>
+            </div>
+            <button id="reset-kit-btn" class="btn btn-outline btn-sm">
+              🔄 Reset Checklist
+            </button>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="kit-progress-wrap">
+            <div class="kit-progress-label">
+              <span>Readiness Progress:</span>
+              <span id="kit-progress-text">0 of 15 Items Packed (0%)</span>
+            </div>
+            <div class="progress-bar-bg">
+              <div class="progress-bar-fill" id="kit-progress-fill"></div>
+            </div>
+          </div>
+
+          <!-- Checklist Grid -->
+          <div class="kit-checklist-grid" id="kit-checklist-grid">
+            <!-- Checkbox items populated dynamically from data.js -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         FEATURE 5: COMMON MEDICAL / FIRST-AID PROCEDURES
+         ========================================== -->
+    <section class="section" id="firstaid">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-pretitle"><span>🩹</span> Emergency Life Support</span>
+          <h2 class="section-title">Common Medical & First-Aid Protocols</h2>
+          <p class="section-subtitle">
+            Immediate life-saving procedures for acute injuries, cardiac events, burns, and envenomation during natural disasters.
+          </p>
+        </div>
+
+        <!-- Medical Disclaimer Banner -->
+        <div class="firstaid-disclaimer-banner">
+          <span style="font-size: 1.4rem;">⚠️</span>
+          <div>
+            <strong>Medical Disclaimer:</strong> This portal provides fundamental first-aid awareness for disaster situations. It is strictly NOT a substitute for professional medical diagnosis or clinical treatment. Always dial <strong>112</strong> or <strong>108</strong> immediately for professional ambulance dispatch.
+          </div>
+        </div>
+
+        <!-- Search / Filter Procedures -->
+        <div class="firstaid-search-wrap">
+          <input
+            type="text"
+            id="firstaid-search-input"
+            class="district-search-input"
+            style="width: 100%; max-width: 450px; background-color: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-full); padding: 10px 18px;"
+            placeholder="🔍 Search first aid procedures (e.g. CPR, snake bite, burns, choking)..."
+          >
+        </div>
+
+        <!-- 12 First-Aid Procedure Cards -->
+        <div class="firstaid-grid" id="firstaid-grid">
+          <!-- Rendered dynamically from FIRST_AID_PROCEDURES in data.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         HELPLINES & EMERGENCY CONTACTS
+         ========================================== -->
+    <section class="section" id="helplines">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-pretitle"><span>📞</span> Immediate Assistance</span>
+          <h2 class="section-title">Emergency Helplines & Disaster Response Units</h2>
+          <p class="section-subtitle">
+            Emergency response control room numbers, national disaster response forces, and specialized relief hotlines (India).
+          </p>
+        </div>
+
+        <div class="helplines-grid" id="helplines-grid">
+          <!-- Rendered dynamically from EMERGENCY_HELPLINES in data.js -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==========================================
+       MODAL DIALOG (FIRST-AID PROCEDURE DETAIL)
+       ========================================== -->
+  <div class="modal-overlay" id="firstaid-modal" role="dialog" aria-modal="true" aria-labelledby="modal-procedure-title">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 id="modal-procedure-title">
+          <span id="modal-icon">🫀</span> <span id="modal-name">CPR Procedure</span>
+        </h3>
+        <button class="modal-close-btn" id="modal-close-btn" aria-label="Close First Aid Guide">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div>
+          <span id="modal-urgency-badge" class="urgency-badge urgency-critical">CRITICAL</span>
+          <p id="modal-summary" style="margin-top: 10px; color: var(--text-muted); font-size: 0.95rem;"></p>
+        </div>
+
+        <div>
+          <h4 style="font-size: 1rem; font-weight: 700; margin-bottom: 12px; color: var(--text-main);">
+            Step-by-Step Emergency Protocol
+          </h4>
+          <ol class="modal-steps-list" id="modal-steps-list"></ol>
+        </div>
+
+        <div class="dos-donts-grid">
+          <div class="dos-box">
+            <h4>✓ Essential DOs</h4>
+            <ul id="modal-dos-list"></ul>
+          </div>
+          <div class="donts-box">
+            <h4>✗ Critical DON'Ts</h4>
+            <ul id="modal-donts-list"></ul>
+          </div>
+        </div>
+
+        <!-- Video Block in Modal -->
+        <div id="modal-video-block" class="guidance-video-block"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Quick Action Buttons -->
+  <a href="#helplines" class="floating-sos-btn" aria-label="Quick Access Emergency Helplines">
+    <span aria-hidden="true">🚨</span> SOS Helplines
+  </a>
+
+  <button class="back-to-top-btn" id="back-to-top-btn" aria-label="Scroll back to top of page" title="Back to top">
+    ↑
+  </button>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <!-- ==========================================
+       FOOTER
+       ========================================== -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top-grid">
+        <div class="footer-brand">
+          <h4>DisasterWatch – Disaster Alert & Safety Portal</h4>
+          <p>
+            An integrated academic disaster management information portal designed to strengthen multi-hazard early warning systems, foster community preparedness, and facilitate rapid emergency decision support.
+          </p>
+          <span class="coursework-badge">🎓 Built for Disaster Management Coursework & Viva</span>
+        </div>
+
+        <div class="footer-column">
+          <h5>Quick Navigation</h5>
+          <ul class="footer-links">
+            <li><a href="#alerts">Live Disaster Alerts</a></li>
+            <li><a href="#weather">7-Day Weather Forecast</a></li>
+            <li><a href="#aqi">Live AQI Meter</a></li>
+            <li><a href="#district">District Risk Status</a></li>
+            <li><a href="#guidance">Preparedness Guides</a></li>
+            <li><a href="#firstaid">Medical First Aid</a></li>
+            <li><a href="#helplines">Emergency Helplines</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-column">
+          <h5>Data Sources & Telemetry</h5>
+          <ul class="footer-links">
+            <li><a href="https://earthquake.usgs.gov/" target="_blank" rel="noopener">USGS Earthquake Hazards</a></li>
+            <li><a href="https://eonet.gsfc.nasa.gov/" target="_blank" rel="noopener">NASA EONET v3 Program</a></li>
+            <li><a href="https://www.gdacs.org/" target="_blank" rel="noopener">UN GDACS Coordination</a></li>
+            <li><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo Weather API</a></li>
+            <li><a href="https://www.openstreetmap.org/" target="_blank" rel="noopener">OpenStreetMap Nominatim</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Regulatory & Safety Disclaimer -->
+      <div class="footer-disclaimer-box">
+        <strong>⚠️ Advisory & Legal Notice:</strong> DisasterWatch is an educational and decision-support portal. In actual emergency scenarios, citizens must follow instructions and mandatory evacuation directives issued by official government agencies, including the National Disaster Management Authority (NDMA SACHET), the India Meteorological Department (IMD), State Disaster Management Authorities (SDMAs), and local district magistrate administrations.
+      </div>
+
+      <div class="footer-bottom">
+        <div>© 2026 DisasterWatch Project. Plain HTML, CSS & Vanilla JavaScript.</div>
+        <div>Compliant with W3C Web Accessibility Guidelines (WCAG) & Zero External Dependencies.</div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Load Static Data Store first, then App Logic, then OneSignal Notifications -->
+  <script src="data.js"></script>
+  <script src="script.js"></script>
+  <script src="notifications.js"></script>
+</body>
+</html>

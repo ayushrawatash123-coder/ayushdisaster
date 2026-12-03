@@ -27,6 +27,8 @@ const AppState = {
 
   // Alerts data & filtering
   alerts: [],
+  alertsDataUnavailable: false,
+  bannerAlertIndex: 0,
   activeFilter: "all",
   lastUpdated: null,
 
@@ -207,7 +209,8 @@ function showToast(message, type = "info") {
 
   const toast = document.createElement("div");
   toast.className = `toast-msg ${type}`;
-  toast.innerHTML = `<span>ℹ️</span> <span>${escapeHTML(message)}</span>`;
+  const icon = type === "error" ? "⚠️" : "ℹ️";
+  toast.innerHTML = `<span>${icon}</span> <span>${escapeHTML(message)}</span>`;
   container.appendChild(toast);
 
   // Trigger smooth slide in
@@ -355,10 +358,6 @@ function updateLocationUI() {
     reportTitle.textContent = `${AppState.location.district} District`;
   if (reportSubtitle)
     reportSubtitle.textContent = `State: ${AppState.location.state || "N/A"}, ${AppState.location.country} | ${formattedCoords}`;
-
-  if (typeof window.onDisasterLocationUpdated === "function") {
-    window.onDisasterLocationUpdated();
-  }
 }
 
 // ==========================================
@@ -465,23 +464,14 @@ async function loadAllAlerts(weatherForecastData = null, requestId = AppState.ac
     });
   }
 
-  // Only fall back to cached or sample data if ALL live APIs failed
+  // If ALL live APIs failed, do NOT invent or present sample alerts as live emergency warnings
   if (!anyLiveSourceSucceeded && fetchedAlerts.length === 0) {
-    const cachedAlerts = localStorage.getItem("disasterwatch_alerts_cache");
-    if (cachedAlerts) {
-      try {
-        const parsed = JSON.parse(cachedAlerts);
-        AppState.alerts = recomputeAlertDistances(parsed, targetLat, targetLon);
-        showToast("Operating in Offline Mode: Showing cached alerts updated for this location.", "info");
-      } catch (e) {
-        AppState.alerts = recomputeAlertDistances(OFFLINE_SAMPLE_DATA.alerts, targetLat, targetLon);
-      }
-    } else {
-      AppState.alerts = recomputeAlertDistances(OFFLINE_SAMPLE_DATA.alerts, targetLat, targetLon);
-      showToast("Live APIs unreachable (Offline / CORS). Showing verified emergency sample data.", "info");
-    }
+    AppState.alertsDataUnavailable = true;
+    AppState.alerts = [];
+    showToast("Live disaster feeds are currently unavailable. Please check your connection or retry.", "error");
   } else {
     // Deduplicate and save live feed results (including valid 0-alert states)
+    AppState.alertsDataUnavailable = false;
     AppState.alerts = deduplicateAndSortAlerts(fetchedAlerts);
     try {
       localStorage.setItem("disasterwatch_alerts_cache", JSON.stringify(AppState.alerts));
@@ -490,14 +480,12 @@ async function loadAllAlerts(weatherForecastData = null, requestId = AppState.ac
     }
   }
 
+  AppState.bannerAlertIndex = 0;
   AppState.lastUpdated = new Date();
+  renderTopAlertBanner();
   renderAlertsGrid();
   updateDistrictReportAlerts();
   updateLastUpdatedText();
-
-  if (typeof window.onDisasterAlertsUpdated === "function") {
-    window.onDisasterAlertsUpdated(AppState.alerts);
-  }
 }
 
 /**
@@ -730,6 +718,8 @@ async function generateWeatherWarnings(weather, targetLat = AppState.location.la
 
   for (let i = 0; i < Math.min(daily.time.length, 3); i++) {
     const dateStr = daily.time[i];
+    const { formattedDate } = parseForecastDate(dateStr, i);
+    const timeLabel = i === 0 ? "Today" : `Expected ${formattedDate}`;
     const rain = daily.precipitation_sum ? daily.precipitation_sum[i] : 0;
     const maxWind = daily.wind_speed_10m_max ? daily.wind_speed_10m_max[i] : 0;
     const maxTemp = daily.temperature_2m_max ? daily.temperature_2m_max[i] : 0;
@@ -745,7 +735,7 @@ async function generateWeatherWarnings(weather, targetLat = AppState.location.la
         category: "Hydro-Meteorological",
         severity: rain >= 60 ? "red" : "orange",
         source: "Open-Meteo Risk Warning",
-        time: i === 0 ? "Today" : `Expected on ${dateStr}`,
+        time: timeLabel,
         timestamp: Date.now() + i * 86400000,
         lat: targetLat,
         lon: targetLon,
@@ -764,7 +754,7 @@ async function generateWeatherWarnings(weather, targetLat = AppState.location.la
         category: "Severe Weather",
         severity: maxWind >= 75 ? "red" : "orange",
         source: "Open-Meteo Risk Warning",
-        time: i === 0 ? "Today" : `Expected on ${dateStr}`,
+        time: timeLabel,
         timestamp: Date.now() + i * 86400000,
         lat: targetLat,
         lon: targetLon,
@@ -783,7 +773,7 @@ async function generateWeatherWarnings(weather, targetLat = AppState.location.la
         category: "Extreme Temperature",
         severity: maxTemp >= 44 ? "red" : "orange",
         source: "Open-Meteo Risk Warning",
-        time: i === 0 ? "Today" : `Expected on ${dateStr}`,
+        time: timeLabel,
         timestamp: Date.now() + i * 86400000,
         lat: targetLat,
         lon: targetLon,
@@ -802,7 +792,7 @@ async function generateWeatherWarnings(weather, targetLat = AppState.location.la
         category: "Extreme Temperature",
         severity: minTemp <= 2 ? "red" : "orange",
         source: "Open-Meteo Risk Warning",
-        time: i === 0 ? "Today" : `Expected on ${dateStr}`,
+        time: timeLabel,
         timestamp: Date.now() + i * 86400000,
         lat: targetLat,
         lon: targetLon,
@@ -821,7 +811,7 @@ async function generateWeatherWarnings(weather, targetLat = AppState.location.la
         category: "Atmospheric Hazard",
         severity: "orange",
         source: "Open-Meteo Risk Warning",
-        time: i === 0 ? "Today" : `Expected on ${dateStr}`,
+        time: timeLabel,
         timestamp: Date.now() + i * 86400000,
         lat: targetLat,
         lon: targetLon,
@@ -901,11 +891,208 @@ function renderAlertsSkeletons() {
 }
 
 /**
+ * Maps an alert object to the matching DISASTER_GUIDES id and opens that guide.
+ */
+function mapAlertToGuideId(alert) {
+  if (!alert) return "earthquake";
+  const titleLower = (alert.title || "").toLowerCase();
+  const catLower = (alert.category || "").toLowerCase();
+
+  if (alert.type === "earthquake") return "earthquake";
+  if (alert.type === "flood") return "flood";
+  if (alert.type === "fire") return "wildfire";
+  if (alert.type === "drought") return "drought";
+  if (titleLower.includes("landslide") || catLower.includes("landslide")) return "landslide";
+  if (titleLower.includes("tsunami")) return "tsunami";
+  if (titleLower.includes("heat")) return "heatwave";
+  if (alert.type === "storm" || titleLower.includes("cyclone") || titleLower.includes("hurricane")) return "cyclone";
+  return "earthquake";
+}
+
+function openGuidanceForAlert(alert) {
+  const guideId = mapAlertToGuideId(alert);
+  const tabsWrapper = document.getElementById("disaster-tabs-wrapper");
+  if (tabsWrapper) {
+    tabsWrapper.querySelectorAll(".disaster-tab-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-disaster-id") === guideId);
+    });
+  }
+  loadDisasterGuide(guideId);
+
+  // Open Phase 2 (During Disaster) for immediate safety response
+  document.querySelectorAll(".accordion-item").forEach((item) => {
+    const isDuring = item.id === "accordion-during";
+    item.classList.toggle("open", isDuring);
+    const header = item.querySelector(".accordion-header");
+    if (header) header.setAttribute("aria-expanded", String(isDuring));
+  });
+
+  const guidanceSec = document.getElementById("guidance");
+  if (guidanceSec) guidanceSec.scrollIntoView({ behavior: "smooth" });
+}
+
+/**
+ * Renders the automatic top emergency alert banner with multi-alert browsing,
+ * normal status when clear, and explicit data-unavailable state when APIs fail.
+ */
+function renderTopAlertBanner() {
+  const banner = document.getElementById("top-alert-banner");
+  const badge = document.getElementById("banner-severity-badge");
+  const updatedEl = document.getElementById("banner-updated-text");
+  const titleEl = document.getElementById("banner-title");
+  const locEl = document.getElementById("banner-location");
+  const descEl = document.getElementById("banner-description");
+  const actionsEl = document.getElementById("banner-actions");
+  if (!banner || !badge || !titleEl || !descEl || !actionsEl) return;
+
+  const updatedTimeStr = AppState.lastUpdated
+    ? `Updated ${AppState.lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    : "Updating...";
+
+  if (AppState.alertsDataUnavailable) {
+    banner.className = "emergency-alert-banner banner-unavailable";
+    badge.className = "alert-badge badge-yellow";
+    badge.textContent = "⚠️ Live Feed Unavailable";
+    if (updatedEl) updatedEl.textContent = updatedTimeStr;
+    titleEl.textContent = "Live Disaster Alert Data Currently Unavailable";
+    if (locEl) locEl.textContent = `Monitoring Location: ${AppState.location.name}`;
+    descEl.textContent =
+      "Could not reach USGS, NASA EONET, GDACS, or Open-Meteo feeds. No alerts are shown without verified live data. Please retry or check official portals below.";
+    actionsEl.innerHTML = `
+      <div class="banner-cta-row">
+        <button type="button" id="banner-retry-btn" class="btn btn-primary btn-sm">🔄 Retry Live Feeds</button>
+        <a href="https://sachet.ndma.gov.in/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">NDMA SACHET ↗</a>
+      </div>
+    `;
+    const retryBtn = document.getElementById("banner-retry-btn");
+    if (retryBtn) retryBtn.addEventListener("click", () => loadAllData());
+    return;
+  }
+
+  if (!AppState.alerts || AppState.alerts.length === 0) {
+    banner.className = "emergency-alert-banner banner-normal";
+    badge.className = "alert-badge badge-green";
+    badge.textContent = "🛡️ Normal Status – All Clear";
+    if (updatedEl) updatedEl.textContent = updatedTimeStr;
+    titleEl.textContent = `No Active Disaster Warnings Detected Near ${AppState.location.district}`;
+    if (locEl) locEl.textContent = `Monitored Region: ${AppState.location.name}`;
+    descEl.textContent =
+      "Connected agencies (USGS Earthquakes, NASA EONET, and Open-Meteo risk models) currently report no active severe hazards for your monitored region.";
+    actionsEl.innerHTML = `
+      <div class="banner-cta-row">
+        <a href="#guidance" class="btn btn-outline btn-sm">View Preparedness Guides</a>
+      </div>
+    `;
+    return;
+  }
+
+  const total = AppState.alerts.length;
+  if (AppState.bannerAlertIndex >= total || AppState.bannerAlertIndex < 0) {
+    AppState.bannerAlertIndex = 0;
+  }
+  const alert = AppState.alerts[AppState.bannerAlertIndex];
+
+  const sevConfig = {
+    red: {
+      bannerClass: "banner-critical",
+      badgeClass: "badge-red",
+      label: "🚨 EMERGENCY ALERT – CRITICAL SEVERITY"
+    },
+    orange: {
+      bannerClass: "banner-high",
+      badgeClass: "badge-orange",
+      label: "⚠️ EMERGENCY ALERT – HIGH SEVERITY"
+    },
+    yellow: {
+      bannerClass: "banner-moderate",
+      badgeClass: "badge-yellow",
+      label: "⚡ ADVISORY – MODERATE SEVERITY"
+    },
+    green: {
+      bannerClass: "banner-low",
+      badgeClass: "badge-blue",
+      label: "ℹ️ INFORMATIONAL – LOW SEVERITY"
+    },
+    blue: {
+      bannerClass: "banner-low",
+      badgeClass: "badge-blue",
+      label: "ℹ️ INFORMATIONAL – LOW SEVERITY"
+    }
+  };
+
+  const cfg = sevConfig[alert.severity] || sevConfig.yellow;
+  banner.className = `emergency-alert-banner ${cfg.bannerClass}`;
+  badge.className = `alert-badge ${cfg.badgeClass}`;
+  badge.textContent = cfg.label;
+  if (updatedEl) updatedEl.textContent = `${alert.source} • ${alert.time} • ${updatedTimeStr}`;
+  titleEl.textContent = alert.title;
+  if (locEl) {
+    const distText = alert.distanceKm === 0 ? `At ${AppState.location.name}` : `${alert.distanceKm} km from ${AppState.location.district}`;
+    locEl.textContent = `📍 ${distText} (${alert.category})`;
+  }
+  descEl.textContent = alert.description;
+
+  const pagerHtml =
+    total > 1
+      ? `
+      <div class="banner-pager-row">
+        <button type="button" id="banner-prev-btn" class="btn btn-outline btn-sm" aria-label="Previous active alert">◀ Prev</button>
+        <span class="banner-pager-count">Alert ${AppState.bannerAlertIndex + 1} of ${total}</span>
+        <button type="button" id="banner-next-btn" class="btn btn-outline btn-sm" aria-label="Next active alert">Next ▶</button>
+      </div>
+    `
+      : "";
+
+  actionsEl.innerHTML = `
+    <div class="banner-cta-row">
+      <button type="button" id="banner-safety-btn" class="btn btn-primary btn-sm">View Safety Instructions</button>
+      <a href="${sanitizeURL(alert.url, "#alerts")}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Source Details ↗</a>
+    </div>
+    ${pagerHtml}
+  `;
+
+  const safetyBtn = document.getElementById("banner-safety-btn");
+  if (safetyBtn) safetyBtn.addEventListener("click", () => openGuidanceForAlert(alert));
+
+  const prevBtn = document.getElementById("banner-prev-btn");
+  if (prevBtn) {
+    prevBtn.addEventListener("click", () => {
+      AppState.bannerAlertIndex = (AppState.bannerAlertIndex - 1 + total) % total;
+      renderTopAlertBanner();
+    });
+  }
+
+  const nextBtn = document.getElementById("banner-next-btn");
+  if (nextBtn) {
+    nextBtn.addEventListener("click", () => {
+      AppState.bannerAlertIndex = (AppState.bannerAlertIndex + 1) % total;
+      renderTopAlertBanner();
+    });
+  }
+}
+
+/**
  * Renders the processed alerts list into the DOM with filter applied.
  */
 function renderAlertsGrid() {
   const grid = document.getElementById("alerts-grid");
   if (!grid) return;
+
+  if (AppState.alertsDataUnavailable) {
+    grid.innerHTML = `
+      <div class="card" style="grid-column: 1 / -1; text-align: center; padding: 42px 20px;">
+        <div style="font-size: 2.8rem; margin-bottom: 10px;">📡</div>
+        <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 8px;">Live Disaster Feeds Unavailable</h3>
+        <p style="color: var(--text-muted); max-width: 540px; margin: 0 auto 16px;">
+          Unable to connect to USGS, NASA EONET, GDACS, or Open-Meteo right now. Verify your internet connection or consult official government portals below.
+        </p>
+        <button type="button" id="alerts-grid-retry-btn" class="btn btn-primary btn-sm">🔄 Retry Live Feeds</button>
+      </div>
+    `;
+    const retryBtn = document.getElementById("alerts-grid-retry-btn");
+    if (retryBtn) retryBtn.addEventListener("click", () => loadAllData());
+    return;
+  }
 
   const currentFilter = AppState.activeFilter;
   const primaryTypes = ["earthquake", "flood", "storm", "fire", "drought"];
@@ -919,11 +1106,11 @@ function renderAlertsGrid() {
 
   if (filtered.length === 0) {
     grid.innerHTML = `
-      <div class="card" style="grid-column: 1 / -1; text-align: center; padding: 48px 20px;">
-        <div style="font-size: 3rem; margin-bottom: 12px;">🛡️</div>
-        <h3 style="font-size: 1.3rem; font-weight: 700; margin-bottom: 6px;">No Active Alerts Detected</h3>
+      <div class="card" style="grid-column: 1 / -1; text-align: center; padding: 44px 20px;">
+        <div style="font-size: 2.8rem; margin-bottom: 12px;">🛡️</div>
+        <h3 style="font-size: 1.2rem; font-weight: 700; margin-bottom: 6px;">No Active Alerts Detected</h3>
         <p style="color: var(--text-muted); max-width: 500px; margin: 0 auto;">
-          No active natural disaster events match your selected filter for this region. Monitored agencies are currently clear.
+          No active natural disaster events match your selected filter for this region. Connected feeds currently report normal status.
         </p>
       </div>
     `;
@@ -943,20 +1130,29 @@ function renderAlertsGrid() {
     red: "badge-red",
     orange: "badge-orange",
     yellow: "badge-yellow",
-    green: "badge-green"
+    green: "badge-blue",
+    blue: "badge-blue"
+  };
+
+  const severityLabels = {
+    red: "CRITICAL",
+    orange: "HIGH",
+    yellow: "MODERATE",
+    green: "LOW",
+    blue: "LOW"
   };
 
   grid.innerHTML = filtered
     .map((alert) => {
       const icon = disasterIcons[alert.type] || "⚠️";
       const badgeClass = badgeClasses[alert.severity] || "badge-yellow";
-      const cardBorderClass = `sev-${alert.severity || "yellow"}`;
+      const cardBorderClass = `sev-${alert.severity === "green" ? "blue" : alert.severity || "yellow"}`;
       const safeTitle = escapeHTML(alert.title);
       const safeDesc = escapeHTML(alert.description);
       const safeSource = escapeHTML(alert.source);
       const safeTime = escapeHTML(alert.time);
       const safeUrl = sanitizeURL(alert.url, "#alerts");
-      const sevLabel = escapeHTML((alert.severity || "ALERT").toUpperCase());
+      const sevLabel = escapeHTML(severityLabels[alert.severity] || "ALERT");
 
       return `
         <article class="alert-card ${cardBorderClass}" role="article">
@@ -2074,13 +2270,23 @@ async function updateDistrictReportAlerts() {
   }
 
   // Render Active Threats list
-  if (districtAlerts.length === 0) {
+  if (AppState.alertsDataUnavailable) {
+    activeList.innerHTML = `
+      <div style="padding: 24px; text-align: center; background-color: var(--bg-surface-alt); border-radius: var(--radius-md);">
+        <div style="font-size: 2.2rem; margin-bottom: 8px;">📡</div>
+        <p style="font-weight: 700; color: var(--text-main);">Live hazard feeds unavailable</p>
+        <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;">
+          Could not check active events within 100 km right now. Retry above or check NDMA SACHET / IMD.
+        </p>
+      </div>
+    `;
+  } else if (districtAlerts.length === 0) {
     activeList.innerHTML = `
       <div style="padding: 24px; text-align: center; background-color: var(--bg-surface-alt); border-radius: var(--radius-md);">
         <div style="font-size: 2.2rem; margin-bottom: 8px;">🛡️</div>
         <p style="font-weight: 700; color: var(--text-main);">No active disaster alerts reported</p>
         <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;">
-          USGS and NASA satellite feeds detect zero imminent events within 100 km of this district.
+          Connected feeds detect no active events within 100 km of this district.
         </p>
       </div>
     `;
@@ -2561,7 +2767,7 @@ function closeModal() {
 // ==========================================
 
 /**
- * Initializes Indian emergency helpline directory displaying helpline numbers with a copy button.
+ * Initializes Indian emergency helpline directory with clickable tel: numbers and copy buttons.
  */
 function initHelplinesSection() {
   const grid = document.getElementById("helplines-grid");
@@ -2575,15 +2781,17 @@ function initHelplinesSection() {
           <span class="helpline-badge">${escapeHTML(item.badge)}</span>
         </div>
         <div class="helpline-number-row">
-          <span class="helpline-phone">${escapeHTML(item.number)}</span>
+          <a href="tel:${escapeHTML(item.dialNumber)}" class="helpline-phone" aria-label="Call ${escapeHTML(item.title)} at ${escapeHTML(item.number)}">
+            <span aria-hidden="true">📞</span> ${escapeHTML(item.number)}
+          </a>
           <span style="font-size: 0.72rem; color: var(--text-light); text-transform: uppercase;">${escapeHTML(item.category)}</span>
         </div>
         <p class="helpline-desc">${escapeHTML(item.description)}</p>
       </div>
 
       <div class="helpline-actions">
-        <button class="copy-btn" data-phone="${escapeHTML(item.number)}" title="Copy helpline number">
-          <span>📋</span> <span>Copy ${escapeHTML(item.number)}</span>
+        <button type="button" class="copy-btn" data-phone="${escapeHTML(item.number)}" title="Copy helpline number">
+          <span aria-hidden="true">📋</span> <span>Copy ${escapeHTML(item.number)}</span>
         </button>
       </div>
     </div>

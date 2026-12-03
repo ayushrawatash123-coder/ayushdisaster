@@ -6,8 +6,6 @@
   <meta name="description" content="DisasterWatch - Disaster Alert & Safety Portal. Real-time multi-source disaster alerts, 7-day severe weather forecasting, district-level risk assessment, emergency guidance, first aid procedures, and emergency helplines.">
   <title>DisasterWatch – Disaster Alert & Safety Portal</title>
   <link rel="stylesheet" href="style.css">
-  <!-- Official OneSignal Web Push SDK v16 -->
-  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 </head>
 <body>
 
@@ -19,8 +17,8 @@
       <a href="#hero" class="brand-logo" aria-label="DisasterWatch Home">
         <span class="brand-icon" aria-hidden="true">🚨</span>
         <div class="brand-text">
-          <h1>DisasterWatch</h1>
-          <span>Alert & Safety Portal</span>
+          <span class="brand-title">DisasterWatch</span>
+          <span class="brand-subtitle">Alert &amp; Safety Portal</span>
         </div>
       </a>
 
@@ -37,16 +35,12 @@
         </ul>
       </nav>
 
-      <!-- Action Buttons (Notifications, Theme Toggle & Mobile Menu) -->
+      <!-- Action Buttons (Theme Toggle & Mobile Menu) -->
       <div class="nav-actions">
-        <button type="button" id="nav-notify-btn" class="nav-notify-btn" aria-label="Enable Disaster Push Notifications" title="Enable Disaster Push Notifications">
-          <span class="notify-bell-icon" aria-hidden="true">🔔</span>
-          <span class="nav-notify-label" id="nav-notify-label">Enable Alerts</span>
+        <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" aria-label="Toggle Dark or Light Mode" title="Toggle Dark/Light Mode">
+          <span id="theme-icon" aria-hidden="true">🌙</span>
         </button>
-        <button id="theme-toggle-btn" class="theme-toggle-btn" aria-label="Toggle Dark or Light Mode" title="Toggle Dark/Light Mode">
-          <span id="theme-icon">🌙</span>
-        </button>
-        <button id="mobile-menu-toggle" class="mobile-menu-toggle" aria-label="Toggle Navigation Menu" aria-expanded="false" aria-controls="nav-links">
+        <button type="button" id="mobile-menu-toggle" class="mobile-menu-toggle" aria-label="Toggle Navigation Menu" aria-expanded="false" aria-controls="nav-links">
           ☰
         </button>
       </div>
@@ -62,15 +56,15 @@
         <span class="pulse-dot"></span>
         Multi-Agency Disaster Intelligence
       </div>
-      <h2 class="hero-title">
-        Real-Time Disaster Early Warning & <span>Community Safety</span> Portal
-      </h2>
+      <h1 class="hero-title">
+        Real-Time Disaster Early Warning &amp; <span>Community Safety</span> Portal
+      </h1>
       <p class="hero-tagline">
-        Aggregating live seismic feeds from USGS, satellite events from NASA EONET, GDACS alerts, and severe meteorological forecasts to protect lives before, during, and after disasters.
+        Aggregating live seismic feeds from USGS, satellite hazard events from NASA EONET, GDACS global alerts, and severe weather forecasts to support timely preparedness and response.
       </p>
 
       <div class="hero-actions">
-        <button id="hero-locate-btn" class="btn btn-primary">
+        <button type="button" id="hero-locate-btn" class="btn btn-primary">
           <span aria-hidden="true">📍</span> Use My Current Location
         </button>
         <a href="#district" class="btn btn-secondary">
@@ -87,13 +81,37 @@
         <span>Monitoring Location: <strong id="hero-location-name">Detecting location...</strong></span>
       </div>
       <p class="hero-location-note" id="hero-location-note">
-        Note: When running locally (file://), browser security may ask for manual district search if Geolocation is restricted.
+        Note: If Geolocation is blocked or unavailable, you can select any district manually below.
       </p>
     </div>
   </section>
 
   <!-- MAIN CONTENT SECTIONS -->
   <main>
+
+    <!-- ==========================================
+         AUTOMATIC WEBSITE DISASTER ALERT BANNER
+         ========================================== -->
+    <section class="top-alert-section" aria-label="Active Emergency Alert Banner" aria-live="polite">
+      <div class="container">
+        <div class="emergency-alert-banner banner-checking" id="top-alert-banner">
+          <div class="banner-main">
+            <div class="banner-badge-row">
+              <span class="alert-badge badge-blue" id="banner-severity-badge">⏳ Checking Feeds</span>
+              <span class="banner-meta-text" id="banner-updated-text">Scanning live disaster feeds...</span>
+            </div>
+            <h2 class="banner-title" id="banner-title">Monitoring regional hazard feeds...</h2>
+            <p class="banner-location" id="banner-location"></p>
+            <p class="banner-description" id="banner-description">
+              Fetching live seismic, satellite, and meteorological warnings for your monitored location.
+            </p>
+          </div>
+          <div class="banner-actions" id="banner-actions">
+            <!-- Populated dynamically by script.js -->
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- ==========================================
          FEATURE 1: LIVE DISASTER ALERTS
@@ -136,59 +154,6 @@
           <div class="status-pill" id="status-weather">
             <span class="dot dot-pending" id="dot-weather"></span>
             <span>Weather Risk Warnings</span>
-          </div>
-        </div>
-
-        <!-- Web Push Notification Subscription Bar -->
-        <div class="push-notify-bar" id="push-notify-bar">
-          <div class="push-notify-info">
-            <span class="push-bell-badge" aria-hidden="true">🔔</span>
-            <div>
-              <div class="push-notify-title-row">
-                <strong>Instant Disaster Push Notifications</strong>
-                <span class="alert-badge badge-yellow" id="push-status-badge">Notifications not enabled</span>
-              </div>
-              <p class="push-notify-subtitle" id="push-status-message">
-                Receive real-time browser alerts for earthquakes, floods, cyclones, forest fires, and severe weather near your location.
-              </p>
-            </div>
-          </div>
-
-          <div class="push-notify-actions">
-            <button type="button" id="enable-notifications-btn" class="btn btn-primary btn-sm">
-              <span aria-hidden="true">🔔</span> <span id="enable-notify-btn-text">Enable Notifications</span>
-            </button>
-            <button type="button" id="notify-settings-toggle-btn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="notify-settings-panel">
-              ⚙️ Settings
-            </button>
-          </div>
-        </div>
-
-        <!-- Collapsible Notification Settings & Preferences Panel -->
-        <div class="notify-settings-panel" id="notify-settings-panel" aria-hidden="true">
-          <div class="notify-settings-grid">
-            <div>
-              <h4>Alert Categories (Synced to OneSignal Tags)</h4>
-              <p class="notify-settings-desc">Choose which disaster alerts you want to receive for your monitored region (<strong id="notify-region-label">New Delhi</strong>).</p>
-              <div class="notify-prefs-grid" id="notify-prefs-grid">
-                <!-- Populated dynamically from DISASTER_NOTIFICATION_TEMPLATES -->
-              </div>
-              <div class="notify-settings-actions">
-                <button type="button" id="save-notify-prefs-btn" class="btn btn-primary btn-sm">Save Preferences</button>
-                <button type="button" id="toggle-push-pause-btn" class="btn btn-outline btn-sm" hidden>Pause Notifications</button>
-              </div>
-            </div>
-
-            <div class="notify-setup-box">
-              <h4>Subscription &amp; Browser Status</h4>
-              <p class="notify-settings-desc">
-                Your category preferences and monitored region are synced with OneSignal so you only receive relevant disaster notifications.
-              </p>
-              <div class="notify-device-status" id="notify-device-status">
-                Status: Checking notification service...
-              </div>
-              <p class="notify-help-note" id="notify-browser-help"></p>
-            </div>
           </div>
         </div>
 
@@ -302,7 +267,7 @@
             <div class="rainfall-chart-card">
               <div class="chart-header">
                 <h4 class="chart-title">7-Day Rainfall Forecast (mm)</h4>
-                <span style="font-size: 0.8rem; color: var(--text-muted);">Red bars highlight precipitation > 25 mm</span>
+                <span class="chart-legend-note">Orange ≥ 20 mm • Red ≥ 35 mm</span>
               </div>
               <div class="svg-chart-container" id="svg-chart-container">
                 <!-- SVG Bar Chart inserted by script.js -->
@@ -447,11 +412,11 @@
          ========================================== -->
     <section class="section" id="district">
       <div class="container">
-        <div class="section-header" style="text-align: center;">
+        <div class="section-header district-header-centered">
           <span class="section-pretitle"><span>📍</span> Localized Hazard Intelligence</span>
-          <h2 class="section-title">District Disaster Status & Search</h2>
-          <p class="section-subtitle" style="margin-left: auto; margin-right: auto;">
-            Search any Indian district or global city to evaluate localized vulnerability, active disaster events within ~100 km, and 30-day historical incidents.
+          <h2 class="section-title">District Disaster Status &amp; Search</h2>
+          <p class="section-subtitle">
+            Search any Indian district or global city to review active hazards within 100 km and recent 30-day regional seismic history.
           </p>
         </div>
 
@@ -464,13 +429,14 @@
               id="district-search-input"
               class="district-search-input"
               placeholder="Search district or city (e.g. Uttarkashi, Shimla, Puri, Mumbai)..."
+              aria-label="Search district or city"
               autocomplete="off"
               role="combobox"
               aria-autocomplete="list"
               aria-expanded="false"
               aria-controls="district-search-dropdown"
             >
-            <button id="district-use-my-loc-btn" class="btn btn-primary btn-sm" style="margin-left: 8px;">
+            <button type="button" id="district-use-my-loc-btn" class="btn btn-primary btn-sm district-loc-btn">
               📍 My Location
             </button>
           </div>
@@ -518,9 +484,9 @@
       <div class="container">
         <div class="section-header">
           <span class="section-pretitle"><span>📖</span> Preparedness Protocols</span>
-          <h2 class="section-title">Pre- & Post-Disaster Action Guidance</h2>
+          <h2 class="section-title">Pre- &amp; Post-Disaster Action Guidance</h2>
           <p class="section-subtitle">
-            Comprehensive standard operating procedures (SOPs) for 9 critical natural and anthropogenic hazards, detailing actions Before, During, and After.
+            Standard operating procedures for nine natural and urban hazards, organized into Before, During, and After phases.
           </p>
         </div>
 
@@ -639,9 +605,9 @@
           <input
             type="text"
             id="firstaid-search-input"
-            class="district-search-input"
-            style="width: 100%; max-width: 450px; background-color: var(--bg-surface); border: 1px solid var(--border-medium); border-radius: var(--radius-full); padding: 10px 18px;"
-            placeholder="🔍 Search first aid procedures (e.g. CPR, snake bite, burns, choking)..."
+            class="firstaid-search-input"
+            aria-label="Search first aid procedures"
+            placeholder="🔍 Search first-aid procedures (e.g. CPR, snake bite, burns, choking)..."
           >
         </div>
 
@@ -659,9 +625,9 @@
       <div class="container">
         <div class="section-header">
           <span class="section-pretitle"><span>📞</span> Immediate Assistance</span>
-          <h2 class="section-title">Emergency Helplines & Disaster Response Units</h2>
+          <h2 class="section-title">Emergency Helplines &amp; Disaster Response Units</h2>
           <p class="section-subtitle">
-            Emergency response control room numbers, national disaster response forces, and specialized relief hotlines (India).
+            Official emergency control room numbers, national disaster response forces, and specialized relief hotlines (India). Click any number to dial or copy it.
           </p>
         </div>
 
@@ -771,15 +737,14 @@
       </div>
 
       <div class="footer-bottom">
-        <div>© 2026 DisasterWatch Project. Plain HTML, CSS & Vanilla JavaScript.</div>
-        <div>Compliant with W3C Web Accessibility Guidelines (WCAG) & Zero External Dependencies.</div>
+        <div>© 2026 DisasterWatch Project. Plain HTML, CSS &amp; Vanilla JavaScript.</div>
+        <div>Semantic HTML, accessible controls, and zero JavaScript framework dependencies.</div>
       </div>
     </div>
   </footer>
 
-  <!-- Load Static Data Store first, then App Logic, then OneSignal Notifications -->
+  <!-- Load Static Data Store first, then App Logic -->
   <script src="data.js"></script>
   <script src="script.js"></script>
-  <script src="notifications.js"></script>
 </body>
 </html>

@@ -180,14 +180,12 @@
             </div>
 
             <div class="notify-setup-box">
-              <h4>OneSignal Connection</h4>
+              <h4>Subscription &amp; Browser Status</h4>
               <p class="notify-settings-desc">
-                Public OneSignal <strong>App ID</strong> (never enter a REST API Key in frontend code). You can also set this in <code>data.js</code>.
+                Your category preferences and monitored region are synced with OneSignal so you only receive relevant disaster notifications.
               </p>
-              <label for="input-onesignal-appid" class="notify-appid-label">OneSignal App ID</label>
-              <div class="notify-appid-row">
-                <input type="text" id="input-onesignal-appid" class="aqi-key-input" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off">
-                <button id="save-onesignal-appid-btn" class="btn btn-outline btn-sm">Save App ID</button>
+              <div class="notify-device-status" id="notify-device-status">
+                Status: Checking notification service...
               </div>
               <p class="notify-help-note" id="notify-browser-help"></p>
             </div>

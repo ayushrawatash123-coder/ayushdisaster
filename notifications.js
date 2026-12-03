@@ -2,35 +2,71 @@
  * DisasterWatch - OneSignal Web Push Notification Module (notifications.js)
  *
  * Uses official OneSignal Web SDK v16 (User Model).
- * - Manual alerts are sent securely from the OneSignal Dashboard.
+ * - Public App ID is configured centrally in data.js (ONESIGNAL_CONFIG.appId).
  * - No REST API keys or secrets are stored or used in frontend code.
- * - Includes future-ready event detection & formatting for optional server-side automation.
+ * - Supports GitHub Pages subdirectories (/ayushdisaster/) and local testing.
+ * - Syncs visitor hazard-category & location tags to OneSignal for real targeting.
  */
 
 const NOTIFY_STORAGE = {
-  appId: "disasterwatch_onesignal_appid",
   prefs: "disasterwatch_notify_prefs",
   seenEvents: "disasterwatch_notified_event_ids"
 };
 
 const NotificationState = {
   initialized: false,
+  initPromise: null,
+  initError: "",
   oneSignalInstance: null,
-  status: "not_enabled", // 'enabled' | 'blocked' | 'not_enabled' | 'unsupported' | 'needs_config'
+  status: "not_enabled", // 'enabled' | 'blocked' | 'not_enabled' | 'unsupported'
   isLocalhost: ["localhost", "127.0.0.1"].includes(window.location.hostname)
 };
 
 // ==========================================
-// 1. CONFIGURATION & PREFERENCES HELPERS
+// 1. CENTRAL CONFIG & PREFERENCES HELPERS
 // ==========================================
 
 function getOneSignalAppId() {
-  const saved = (localStorage.getItem(NOTIFY_STORAGE.appId) || "").trim();
-  if (saved) return saved;
   if (typeof ONESIGNAL_CONFIG !== "undefined" && ONESIGNAL_CONFIG.appId) {
     return ONESIGNAL_CONFIG.appId.trim();
   }
   return "";
+}
+
+/**
+ * Resolves Service Worker path and registration scope for both GitHub Pages
+ * subdirectories (e.g. /ayushdisaster/) and root/localhost origins.
+ */
+function resolveServiceWorkerConfig() {
+  const host = window.location.hostname;
+  const pathParts = window.location.pathname.split("/").filter(Boolean);
+  const configuredRepo =
+    typeof ONESIGNAL_CONFIG !== "undefined" && ONESIGNAL_CONFIG.githubPagesRepo
+      ? ONESIGNAL_CONFIG.githubPagesRepo.replace(/^\/|\/$/g, "")
+      : "";
+
+  if (host.endsWith("github.io")) {
+    const repoName = pathParts[0] || configuredRepo;
+    if (repoName) {
+      return {
+        serviceWorkerPath: `${repoName}/OneSignalSDKWorker.js`,
+        serviceWorkerParam: { scope: `/${repoName}/` }
+      };
+    }
+  }
+
+  // Also support local or custom subpaths if deployed inside /ayushdisaster/
+  if (configuredRepo && pathParts[0] === configuredRepo) {
+    return {
+      serviceWorkerPath: `${configuredRepo}/OneSignalSDKWorker.js`,
+      serviceWorkerParam: { scope: `/${configuredRepo}/` }
+    };
+  }
+
+  return {
+    serviceWorkerPath: "OneSignalSDKWorker.js",
+    serviceWorkerParam: { scope: "/" }
+  };
 }
 
 function getDefaultNotifyPreferences() {
@@ -60,7 +96,7 @@ function isWebPushEnvironmentSupported() {
   if (window.location.protocol === "file:") {
     return {
       ok: false,
-      reason: "Push notifications cannot run on file://. Open via HTTPS or http://localhost / VS Code Live Server."
+      reason: "Push notifications cannot run on file://. Open via HTTPS or http://localhost."
     };
   }
   if (window.location.protocol !== "https:" && !NotificationState.isLocalhost) {
@@ -80,60 +116,90 @@ function initOneSignalSDK() {
   const envCheck = isWebPushEnvironmentSupported();
   if (!envCheck.ok) {
     NotificationState.status = "unsupported";
+    NotificationState.initError = envCheck.reason;
     updateNotificationStatusUI(envCheck.reason);
-    return;
+    return Promise.resolve(false);
   }
 
   const appId = getOneSignalAppId();
   if (!appId || appId.includes("YOUR_")) {
-    NotificationState.status = "needs_config";
-    updateNotificationStatusUI(
-      "Add your public OneSignal App ID in Settings (or data.js) to activate browser push alerts."
-    );
-    return;
+    NotificationState.status = "not_enabled";
+    NotificationState.initError = "Push notification service is not configured yet.";
+    updateNotificationStatusUI(NotificationState.initError);
+    return Promise.resolve(false);
   }
 
-  if (NotificationState.initialized) return;
+  if (NotificationState.initialized && NotificationState.oneSignalInstance) {
+    return Promise.resolve(true);
+  }
+  if (NotificationState.initPromise) {
+    return NotificationState.initPromise;
+  }
 
-  window.OneSignalDeferred = window.OneSignalDeferred || [];
-  window.OneSignalDeferred.push(async function (OneSignal) {
-    try {
-      const initConfig = {
-        appId: appId,
-        allowLocalhostAsSecureOrigin: NotificationState.isLocalhost
-      };
-
-      if (typeof ONESIGNAL_CONFIG !== "undefined" && ONESIGNAL_CONFIG.safariWebId) {
-        initConfig.safari_web_id = ONESIGNAL_CONFIG.safariWebId;
+  NotificationState.initPromise = new Promise((resolve) => {
+    // Guard against blocked CDN script (e.g., strict ad-blockers)
+    const sdkTimeout = setTimeout(() => {
+      if (!NotificationState.initialized) {
+        NotificationState.initError =
+          "OneSignal SDK timed out while loading. Disable ad-blockers or check your network connection.";
+        updateNotificationStatusUI(NotificationState.initError);
+        resolve(false);
       }
+    }, 10000);
 
-      await OneSignal.init(initConfig);
-      NotificationState.initialized = true;
-      NotificationState.oneSignalInstance = OneSignal;
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(async function (OneSignal) {
+      try {
+        const swConfig = resolveServiceWorkerConfig();
+        const initConfig = {
+          appId: appId,
+          allowLocalhostAsSecureOrigin: NotificationState.isLocalhost,
+          serviceWorkerPath: swConfig.serviceWorkerPath,
+          serviceWorkerParam: swConfig.serviceWorkerParam
+        };
 
-      if (!OneSignal.Notifications.isPushSupported()) {
-        NotificationState.status = "unsupported";
-        updateNotificationStatusUI("Push notifications are not supported on this browser or private window.");
-        return;
+        if (typeof ONESIGNAL_CONFIG !== "undefined" && ONESIGNAL_CONFIG.safariWebId) {
+          initConfig.safari_web_id = ONESIGNAL_CONFIG.safariWebId;
+        }
+
+        await OneSignal.init(initConfig);
+        clearTimeout(sdkTimeout);
+
+        NotificationState.initialized = true;
+        NotificationState.initError = "";
+        NotificationState.oneSignalInstance = OneSignal;
+
+        if (!OneSignal.Notifications.isPushSupported()) {
+          NotificationState.status = "unsupported";
+          NotificationState.initError = "Push notifications are not supported in this browser or private window.";
+          updateNotificationStatusUI(NotificationState.initError);
+          resolve(false);
+          return;
+        }
+
+        // Listen for live permission and subscription changes
+        OneSignal.User.PushSubscription.addEventListener("change", () => {
+          refreshNotificationStateFromSDK();
+        });
+        OneSignal.Notifications.addEventListener("permissionChange", () => {
+          refreshNotificationStateFromSDK();
+        });
+
+        await refreshNotificationStateFromSDK();
+        resolve(true);
+      } catch (err) {
+        clearTimeout(sdkTimeout);
+        console.warn("OneSignal initialization error:", err);
+        NotificationState.initialized = false;
+        NotificationState.initError = `Notification service failed to initialize (${err.message || "check OneSignal Site URL & Service Worker scope"}).`;
+        NotificationState.status = "not_enabled";
+        updateNotificationStatusUI(NotificationState.initError);
+        resolve(false);
       }
-
-      // Listen for live permission and subscription changes
-      OneSignal.User.PushSubscription.addEventListener("change", () => {
-        refreshNotificationStateFromSDK();
-      });
-      OneSignal.Notifications.addEventListener("permissionChange", () => {
-        refreshNotificationStateFromSDK();
-      });
-
-      await refreshNotificationStateFromSDK();
-    } catch (err) {
-      console.warn("OneSignal initialization notice:", err.message || err);
-      NotificationState.status = "not_enabled";
-      updateNotificationStatusUI(
-        "Unable to initialize OneSignal SDK. Verify your App ID, Site URL in OneSignal Dashboard, and root OneSignalSDKWorker.js."
-      );
-    }
+    });
   });
+
+  return NotificationState.initPromise;
 }
 
 /**
@@ -149,19 +215,17 @@ async function refreshNotificationStateFromSDK() {
 
   const OneSignal = NotificationState.oneSignalInstance;
   if (!OneSignal) {
-    if (Notification.permission === "denied") {
+    if (typeof Notification !== "undefined" && Notification.permission === "denied") {
       NotificationState.status = "blocked";
-    } else if (!getOneSignalAppId()) {
-      NotificationState.status = "needs_config";
     } else {
       NotificationState.status = "not_enabled";
     }
-    updateNotificationStatusUI();
+    updateNotificationStatusUI(NotificationState.initError);
     return;
   }
 
   const nativePermission = typeof Notification !== "undefined" ? Notification.permission : "default";
-  const hasPermission = OneSignal.Notifications.permission;
+  const hasPermission = Boolean(OneSignal.Notifications.permission);
   const isOptedIn = Boolean(OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.optedIn);
 
   if (nativePermission === "denied") {
@@ -191,31 +255,31 @@ async function handleEnableNotificationsClick() {
     return;
   }
 
-  const appId = getOneSignalAppId();
-  if (!appId || appId.includes("YOUR_")) {
-    openNotificationSettingsPanel();
-    const appInput = document.getElementById("input-onesignal-appid");
-    if (appInput) appInput.focus();
-    showToast("Please add your OneSignal App ID in Notification Settings first.", "info");
-    return;
-  }
-
   if (typeof Notification !== "undefined" && Notification.permission === "denied") {
     NotificationState.status = "blocked";
     updateNotificationStatusUI();
     openNotificationSettingsPanel();
-    showToast("Notifications are blocked in browser site settings. Follow the unblock steps in Settings.", "error");
+    showToast("Notifications are blocked in your browser site settings. See instructions below.", "error");
     return;
+  }
+
+  // Wait for OneSignal SDK initialization if still in progress
+  if (!NotificationState.initialized) {
+    const ok = await initOneSignalSDK();
+    if (!ok || !NotificationState.oneSignalInstance) {
+      openNotificationSettingsPanel();
+      showToast(
+        NotificationState.initError || "Notification service could not initialize. Please reload and try again.",
+        "error"
+      );
+      return;
+    }
   }
 
   const OneSignal = NotificationState.oneSignalInstance;
-  if (!OneSignal) {
-    showToast("OneSignal SDK is still loading. Please try again in a moment.", "info");
-    return;
-  }
 
   try {
-    // Already subscribed -> open settings panel so user can manage preferences or pause
+    // Already subscribed -> open settings panel so visitor can adjust category preferences or pause
     if (NotificationState.status === "enabled") {
       openNotificationSettingsPanel();
       return;
@@ -225,7 +289,13 @@ async function handleEnableNotificationsClick() {
       const granted = await OneSignal.Notifications.requestPermission();
       if (!granted) {
         await refreshNotificationStateFromSDK();
-        showToast("Notification permission was not granted.", "info");
+        const blocked = typeof Notification !== "undefined" && Notification.permission === "denied";
+        showToast(
+          blocked
+            ? "Notifications were blocked in browser settings."
+            : "Notification permission was not granted.",
+          blocked ? "error" : "info"
+        );
         return;
       }
     }
@@ -234,12 +304,26 @@ async function handleEnableNotificationsClick() {
       await OneSignal.User.PushSubscription.optIn();
     }
 
-    await syncUserTagsToOneSignal();
+    // Verify subscription actually succeeded before reporting enabled
+    const verifiedPermission = Boolean(OneSignal.Notifications.permission);
+    const verifiedOptedIn = Boolean(OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.optedIn);
+
     await refreshNotificationStateFromSDK();
+
+    if (!verifiedPermission || !verifiedOptedIn) {
+      showToast(
+        "Browser permission was granted, but device push registration did not complete. Check Service Worker status.",
+        "error"
+      );
+      return;
+    }
+
+    await syncUserTagsToOneSignal();
     showToast("Disaster push notifications enabled!", "info");
   } catch (err) {
     console.warn("Push subscription error:", err);
-    showToast("Could not enable notifications. Check console & OneSignal Site URL settings.", "error");
+    await refreshNotificationStateFromSDK();
+    showToast(`Could not enable notifications: ${err.message || "check OneSignal Site URL & Service Worker"}`, "error");
   }
 }
 
@@ -263,17 +347,18 @@ async function togglePushSubscriptionPause() {
     await refreshNotificationStateFromSDK();
   } catch (err) {
     console.warn("Unable to toggle subscription pause:", err);
+    showToast(`Failed to update subscription: ${err.message || "error"}`, "error");
   }
 }
 
 /**
  * Tags subscriber in OneSignal with monitored location and disaster category preferences
- * so manual Dashboard campaigns can target specific districts or hazard types.
+ * so OneSignal Segments & Dashboard pushes target only selected hazard categories.
  */
 async function syncUserTagsToOneSignal() {
   const OneSignal = NotificationState.oneSignalInstance;
   if (!OneSignal || !OneSignal.User || !OneSignal.User.PushSubscription || !OneSignal.User.PushSubscription.optedIn) {
-    return;
+    return false;
   }
 
   const prefs = getSavedNotifyPreferences();
@@ -290,8 +375,10 @@ async function syncUserTagsToOneSignal() {
 
   try {
     await OneSignal.User.addTags(tags);
+    return true;
   } catch (err) {
     console.warn("OneSignal tag sync notice:", err.message || err);
+    return false;
   }
 }
 
@@ -314,6 +401,7 @@ function updateNotificationStatusUI(customMessage = "") {
   const enableBtn = document.getElementById("enable-notifications-btn");
   const enableBtnText = document.getElementById("enable-notify-btn-text");
   const pauseBtn = document.getElementById("toggle-push-pause-btn");
+  const deviceStatusEl = document.getElementById("notify-device-status");
   const helpNote = document.getElementById("notify-browser-help");
   const regionLabel = document.getElementById("notify-region-label");
 
@@ -322,6 +410,11 @@ function updateNotificationStatusUI(customMessage = "") {
   }
 
   const status = NotificationState.status;
+  const OneSignal = NotificationState.oneSignalInstance;
+  const subId = OneSignal && OneSignal.User && OneSignal.User.PushSubscription ? OneSignal.User.PushSubscription.id : "";
+  const prefs = getSavedNotifyPreferences();
+  const enabledCategories = Object.values(prefs).filter(Boolean).length;
+  const totalCategories = Object.keys(prefs).length || 7;
 
   if (navBtn) {
     navBtn.classList.remove("is-enabled", "is-blocked");
@@ -344,8 +437,13 @@ function updateNotificationStatusUI(customMessage = "") {
       pauseBtn.hidden = false;
       pauseBtn.textContent = "Pause Notifications";
     }
+    if (deviceStatusEl) {
+      const idSuffix = subId ? ` • Device ID: ${subId.slice(0, 8)}…` : "";
+      deviceStatusEl.textContent = `Active (${enabledCategories}/${totalCategories} categories synced${idSuffix})`;
+    }
     if (helpNote) {
-      helpNote.textContent = "Connected to OneSignal. You will receive emergency pushes even when this tab is closed.";
+      helpNote.textContent =
+        "Subscribed via OneSignal. Selected categories and your monitored district are synced for targeted alerts even when this tab is closed.";
     }
   } else if (status === "blocked") {
     if (navBtn) navBtn.classList.add("is-blocked");
@@ -361,9 +459,12 @@ function updateNotificationStatusUI(customMessage = "") {
     if (enableBtn) enableBtn.disabled = false;
     if (enableBtnText) enableBtnText.textContent = "How to Unblock";
     if (pauseBtn) pauseBtn.hidden = true;
+    if (deviceStatusEl) {
+      deviceStatusEl.textContent = "Status: Blocked in browser permissions";
+    }
     if (helpNote) {
       helpNote.textContent =
-        "To re-enable: open Browser Site Settings (lock icon next to URL) → Notifications → set to Allow, then reload.";
+        "To re-enable: open Browser Site Settings (lock icon next to URL) → Notifications → set to Allow, then reload this page.";
     }
   } else if (status === "unsupported") {
     if (navLabel) navLabel.textContent = "Unsupported";
@@ -378,24 +479,11 @@ function updateNotificationStatusUI(customMessage = "") {
     if (enableBtn) enableBtn.disabled = true;
     if (enableBtnText) enableBtnText.textContent = "Unavailable";
     if (pauseBtn) pauseBtn.hidden = true;
+    if (deviceStatusEl) {
+      deviceStatusEl.textContent = "Status: Unsupported browser or insecure origin";
+    }
     if (helpNote) {
       helpNote.textContent = customMessage || "Use Chrome, Edge, or Firefox over HTTPS (or localhost) for Web Push.";
-    }
-  } else if (status === "needs_config") {
-    if (navLabel) navLabel.textContent = "Setup Alerts";
-    if (statusBadge) {
-      statusBadge.className = "alert-badge badge-yellow";
-      statusBadge.textContent = "Notifications not enabled";
-    }
-    if (statusMsg) {
-      statusMsg.textContent =
-        customMessage || "Configure your public OneSignal App ID in Settings to activate push subscriptions.";
-    }
-    if (enableBtn) enableBtn.disabled = false;
-    if (enableBtnText) enableBtnText.textContent = "Enable Notifications";
-    if (pauseBtn) pauseBtn.hidden = true;
-    if (helpNote) {
-      helpNote.textContent = "Waiting for OneSignal App ID. Paste your App ID above and click Save App ID.";
     }
   } else {
     if (navLabel) navLabel.textContent = "Enable Alerts";
@@ -414,8 +502,15 @@ function updateNotificationStatusUI(customMessage = "") {
       pauseBtn.hidden = !hasNative;
       if (hasNative) pauseBtn.textContent = "Resume Notifications";
     }
+    if (deviceStatusEl) {
+      deviceStatusEl.textContent = NotificationState.initError
+        ? `Status: ${NotificationState.initError}`
+        : `Status: Not subscribed (${enabledCategories}/${totalCategories} categories selected)`;
+    }
     if (helpNote) {
-      helpNote.textContent = "Permission is requested only when you click Enable Notifications.";
+      helpNote.textContent = NotificationState.initError
+        ? NotificationState.initError
+        : "Permission is requested only when you click Enable Notifications.";
     }
   }
 }
@@ -445,11 +540,8 @@ function initNotificationUI() {
   const settingsPanel = document.getElementById("notify-settings-panel");
   const savePrefsBtn = document.getElementById("save-notify-prefs-btn");
   const pauseBtn = document.getElementById("toggle-push-pause-btn");
-  const appIdInput = document.getElementById("input-onesignal-appid");
-  const saveAppIdBtn = document.getElementById("save-onesignal-appid-btn");
 
   renderNotifyPreferenceCheckboxes();
-  if (appIdInput) appIdInput.value = getOneSignalAppId();
 
   if (navBtn) {
     navBtn.addEventListener("click", handleEnableNotificationsClick);
@@ -477,34 +569,18 @@ function initNotificationUI() {
         localStorage.setItem(NOTIFY_STORAGE.prefs, JSON.stringify(prefs));
       } catch (e) {}
 
-      await syncUserTagsToOneSignal();
-      showToast("Notification category preferences saved.", "info");
+      const synced = await syncUserTagsToOneSignal();
+      updateNotificationStatusUI();
+      if (synced) {
+        showToast("Category preferences saved and synced to OneSignal.", "info");
+      } else {
+        showToast("Preferences saved. Enable Notifications to sync them with your device.", "info");
+      }
     });
   }
 
   if (pauseBtn) {
     pauseBtn.addEventListener("click", togglePushSubscriptionPause);
-  }
-
-  if (saveAppIdBtn && appIdInput) {
-    saveAppIdBtn.addEventListener("click", () => {
-      const val = appIdInput.value.trim();
-      if (val) {
-        localStorage.setItem(NOTIFY_STORAGE.appId, val);
-        if (NotificationState.initialized) {
-          showToast("OneSignal App ID updated. Reloading to apply...", "info");
-          setTimeout(() => window.location.reload(), 600);
-          return;
-        }
-        showToast("OneSignal App ID saved. Initializing push service...", "info");
-        initOneSignalSDK();
-      } else {
-        localStorage.removeItem(NOTIFY_STORAGE.appId);
-        NotificationState.status = "needs_config";
-        updateNotificationStatusUI();
-        showToast("Saved OneSignal App ID cleared.", "info");
-      }
-    });
   }
 
   initOneSignalSDK();

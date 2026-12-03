@@ -719,17 +719,14 @@ button {
   gap: 8px;
 }
 
-.notify-appid-label {
-  display: block;
-  font-size: 0.8rem;
-  font-weight: 700;
+.notify-device-status {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+  font-weight: 600;
   color: var(--text-main);
-  margin-bottom: 6px;
-}
-
-.notify-appid-row {
-  display: flex;
-  gap: 8px;
   margin-bottom: 10px;
 }
 
@@ -2526,9 +2523,6 @@ button {
   }
   .nav-notify-btn {
     padding: 7px 10px;
-  }
-  .notify-appid-row {
-    flex-direction: column;
   }
   .hero-title {
     font-size: 2.1rem;

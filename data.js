@@ -18,11 +18,11 @@ const AQI_API_CONFIG = {
 /**
  * OneSignal Web Push Configuration (Public Client Settings Only).
  * IMPORTANT: Never place a OneSignal REST API Key or secret in frontend files.
- * Paste your public OneSignal App ID below (or save it in Notification Settings UI).
  */
 const ONESIGNAL_CONFIG = {
-  appId: "",                  // e.g. "12345678-1234-1234-1234-1234567890ab"
+  appId: "1d66cd0e-2170-4ab6-a19b-fd0c8162b0d1",
   safariWebId: "",            // Optional: Apple Safari Web Push ID from OneSignal Dashboard
+  githubPagesRepo: "ayushdisaster", // Subdirectory repo name on github.io
   serverDispatchEndpoint: "", // Optional future backend endpoint (never call OneSignal REST API directly from browser)
   enableFutureAutoQueue: false
 };
